@@ -2,7 +2,7 @@
 # =============================================================================
 #  audit_dirtyfrag.sh — CVE-2026-43284 / CVE-2026-43500 "Dirty Frag" Audit
 #  Author  : Quaerendir
-#  Version : 1.2.0
+#  Version : 1.3.0
 #  Date    : 2026-12-24
 #  License : MIT
 #  Repo    : https://github.com/Quaerendir/dirtyfrag-audit
@@ -107,7 +107,7 @@ cat <<'BANNER'
   ╚═════╝ ╚═╝╚═╝  ╚═╝   ╚═╝      ╚═╝       ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝
 BANNER
 printf "${RESET}"
-printf "  ${BOLD}CVE-2026-43284 + CVE-2026-43500 \"Dirty Frag\" — Linux Kernel LPE Audit v1.2.0${RESET}\n"
+printf "  ${BOLD}CVE-2026-43284 + CVE-2026-43500 \"Dirty Frag\" — Linux Kernel LPE Audit v1.3.0${RESET}\n"
 printf "  ${DIM}Disclosed 2026-05-07 | CVE-2026-43284: CVSS 8.8 | CVE-2026-43500: CVSS 7.8${RESET}\n"
 printf "  ${DIM}Vectors: esp4/esp6 (IPsec) + rxrpc (AFS) | in-place decryption page-cache write${RESET}\n\n"
 
@@ -159,15 +159,24 @@ fi
 # _tracker_fixed: Debian and Ubuntu shipped both fixes before the upstream stable
 # releases, and their changelogs do not always name the CVE. These are the fixed
 # versions of the two security trackers (read 2026-12-24), the same for both CVEs.
-# Ubuntu: the -generic kernel of the release's own series only; other flavours
-# have their own numbering.
+# Ubuntu: -generic kernels only, other flavours have their own numbering. The
+# release's own series and the HWE series listed. The 4.4 kernel of 16.04
+# predates both bugs, and 4.15 predates CVE-2026-43500.
 _tracker_fixed() {
     local ver abi=""
     case "$DISTRO_ID" in
         ubuntu)
             case "$DISTRO_VERSION:$KERNEL" in
+                16.04:4.15.0-*-generic) abi=251 ;;
+                18.04:4.15.0-*-generic) abi=251 ;;
+                18.04:5.4.0-*-generic)  abi=231 ;;
+                20.04:5.4.0-*-generic)  abi=231 ;;
+                20.04:5.15.0-*-generic) abi=181 ;;
                 22.04:5.15.0-*-generic) abi=181 ;;
+                22.04:6.8.0-*-generic)  abi=124 ;;
                 24.04:6.8.0-*-generic)  abi=124 ;;
+                24.04:6.17.0-*-generic) abi=35 ;;
+                24.04:7.0.0-*-generic)  abi=28 ;;
                 26.04:7.0.0-*-generic)  abi=22 ;;
                 *) return 1 ;;
             esac
@@ -334,6 +343,9 @@ _deb_check() {
         ubuntu)
             warn "Ubuntu — run: sudo apt update && sudo apt dist-upgrade && reboot"
             warn "Check: https://ubuntu.com/security/CVE-2026-43284"
+            case "$DISTRO_VERSION" in
+                16.04|18.04|20.04) warn "Ubuntu $DISTRO_VERSION gets this fix through Ubuntu Pro (ESM) only: check 'pro status'" ;;
+            esac
             ;;
         debian)
             warn "Debian: compare the installed linux package with the tracker's fixed version"
@@ -792,7 +804,7 @@ cat <<'REMED'
 
 REMED
 
-printf "  ${DIM}audit_dirtyfrag.sh v1.2.0 — github.com/Quaerendir/dirtyfrag-audit${RESET}\n\n"
+printf "  ${DIM}audit_dirtyfrag.sh v1.3.0 — github.com/Quaerendir/dirtyfrag-audit${RESET}\n\n"
 
 # ── Exit code ──
 if   ! "$VULN_ESP" && ! "$VULN_RXRPC"; then exit 0

@@ -218,6 +218,24 @@ for c in 22.04:5.15.0-180:5.15.0-181 24.04:6.8.0-123:6.8.0-124 26.04:7.0.0-21:7.
     vuln_of "Ubuntu $rel: $before-generic is below the tracker fix" "$before-generic" ubuntu "$rel" yes yes
     vuln_of "Ubuntu $rel: $after-generic has both fixes"           "$after-generic"  ubuntu "$rel" no  no
 done
+# 4.15 predates the rxrpc bug, so only the ESP half depends on the table there.
+for c in 16.04:4.15.0-250:4.15.0-251:no 18.04:4.15.0-250:4.15.0-251:no 18.04:5.4.0-230:5.4.0-231:yes \
+         20.04:5.4.0-230:5.4.0-231:yes 20.04:5.15.0-180:5.15.0-181:yes \
+         22.04:6.8.0-123:6.8.0-124:yes 24.04:6.17.0-34:6.17.0-35:yes 24.04:7.0.0-27:7.0.0-28:yes; do
+    IFS=: read -r rel before after rxrpc <<< "$c"
+    vuln_of "Ubuntu $rel: $before-generic is below the tracker fix" "$before-generic" ubuntu "$rel" yes "$rxrpc"
+    refute "Ubuntu $rel: $before is not reported as fixed" 'tracker \(CVE-2026-43284\)'
+    vuln_of "Ubuntu $rel: $after-generic has both fixes"           "$after-generic"  ubuntu "$rel" no no
+done
+vuln_of "the 20.04 floor is not read on another release" 5.4.0-231-generic ubuntu 19.10 yes yes
+vuln_of "an ESM-era flavour is not read from the table"  5.4.0-1150-aws ubuntu 20.04 yes yes
+r=$(new_root 5.4.0-200-generic ubuntu 20.04); ship_esp "$r"
+check "20.04 below the fix" "$r" 1 VULNERABLE
+if grep -q 'Ubuntu Pro (ESM)' <<< "$LAST_OUT"; then echo "  PASS: 20.04 is told about ESM"; PASS=$((PASS + 1))
+else echo "  FAIL: 20.04 is not told about ESM"; FAIL=$((FAIL + 1)); fi
+r=$(new_root 5.15.0-100-generic ubuntu 22.04); ship_esp "$r"
+check "22.04 below the fix" "$r" 1 VULNERABLE
+refute "22.04 is not told about ESM" 'Ubuntu Pro \(ESM\)'
 vuln_of "another Ubuntu flavour is not read from the table" 7.0.0-56-aws ubuntu 26.04 yes yes
 vuln_of "a non-Ubuntu kernel with the same number"          7.0.0-56-generic debian 13 yes yes
 for c in 5.10.0-30:5.10.251-3:5.10.251-4:11 6.1.0-40:6.1.170-2:6.1.170-3:12 6.12.80:6.12.85-1:6.12.86-1:13; do

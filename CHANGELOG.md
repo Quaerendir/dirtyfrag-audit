@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0] — 2026-12-24
+
+### Changed — verdicts
+- More Ubuntu `-generic` kernels that carry the fix are no longer reported VULNERABLE. Fixed versions of the
+  Ubuntu security tracker (read 2026-12-24):
+  - 16.04 HWE and 18.04: 4.15.0-251
+  - 18.04 HWE and 20.04: 5.4.0-231
+  - 20.04 HWE: 5.15.0-181
+  - 22.04 HWE: 6.8.0-124
+  - 24.04 HWE: 6.17.0-35 and 7.0.0-28
+- On 16.04-20.04 the report says that the fix ships through Ubuntu Pro (ESM).
+
 ## [1.2.0] — 2026-12-24
 
 ### Changed — verdicts (review before relying on exit codes)
