@@ -113,7 +113,7 @@ refute() {
 
 echo "Kernel version ranges"
 r=$(new_root 4.9.0-13-amd64 debian 9);         check "4.9 predates both bugs"       "$r" 0 SAFE
-r=$(new_root 7.0.0-10-generic ubuntu 26.04);   check "7.0 has both upstream fixes"  "$r" 0 SAFE
+r=$(new_root 7.1.0-10-generic ubuntu 26.10);   check "7.1 has both upstream fixes"  "$r" 0 SAFE
 r=$(new_root 5.15.0-100-generic ubuntu 22.04); ship_esp "$r"
 check "5.15, esp4/esp6 shipped but not loaded (autoload)" "$r" 1 VULNERABLE
 
@@ -173,6 +173,73 @@ r=$(new_root 4.18.0-553.100.1.el8_10.x86_64 almalinux 8.10); ship_esp "$r"
 check "RHEL 8 without the vendor fix" "$r" 1 VULNERABLE
 r=$(new_root 5.14.0-620.el9.x86_64 almalinux 9.6); ship_esp "$r"
 check "RHEL 9 placeholder threshold does not clear the verdict" "$r" 1 VULNERABLE
+
+echo "Ranges of the kernel CVE records"
+# vuln_of <name> <krel> <os> <ver> <43284: yes|no> <43500: yes|no>: which CVE is reported
+vuln_of() {
+    local r out esp=no rxr=no
+    r=$(new_root "$2" "$3" "$4")
+    ship_esp "$r"; add_ko "$r" kernel/net/rxrpc/rxrpc.ko
+    out=$(env -i HOME="$TMP" PATH=/usr/bin:/bin DIRTYFRAG_TEST_PATH="$MOCK_BIN" \
+        DIRTYFRAG_TEST_ROOT="$r" MOCK_UNAME_R="$2" MOCK_DPKG_VER="${MOCK_DPKG_VER:-}" \
+        MOCK_RPM_CHANGELOG="${MOCK_RPM_CHANGELOG:-}" bash "$SCRIPT" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+    grep -qE '\[(VULNERABLE|MITIGATED)\] +CVE-2026-43284' <<< "$out" && esp=yes
+    grep -qE '\[(VULNERABLE|MITIGATED)\] +CVE-2026-43500' <<< "$out" && rxr=yes
+    if [[ "$esp $rxr" == "$5 $6" ]] && grep -qF "Kernel     : $2" <<< "$out"; then
+        echo "  PASS: $1"; PASS=$((PASS + 1))
+    else
+        echo "  FAIL: $1 — expected 43284=$5 43500=$6, got 43284=$esp 43500=$rxr"; FAIL=$((FAIL + 1))
+    fi
+}
+vuln_of "4.10 predates both"           4.10.17      debian 9     no  no
+vuln_of "4.11 has the ESP bug"         4.11.0       debian 9     yes no
+vuln_of "4.13 has the ESP bug"         4.13.0-45-generic ubuntu 17.10 yes no
+vuln_of "5.2 predates the rxrpc bug"   5.2.21       debian 10    yes no
+vuln_of "5.3 has both"                 5.3.0        ubuntu 19.10 yes yes
+vuln_of "5.15 has both"                5.15.0-134-generic ubuntu 22.04 yes yes
+vuln_of "6.1 has both (Debian 12)"     6.1.0-18-amd64 debian 12  yes yes
+vuln_of "7.0.0 is not fixed"           7.0.0-14-generic ubuntu 26.04 yes yes
+vuln_of "7.0.4 is not fixed"           7.0.4        arch   0     yes yes
+vuln_of "7.0.5 has the ESP fix only"   7.0.5        arch   0     no  yes
+vuln_of "7.0.6 has both fixes"         7.0.6        arch   0     no  no
+vuln_of "7.1.0 has both fixes"         7.1.0        arch   0     no  no
+vuln_of "8.0 has both fixes"           8.0.1        arch   0     no  no
+for pair in 5.10.254:yes:yes 5.10.255:no:yes 5.15.205:yes:yes 5.15.206:no:yes \
+            6.1.171:yes:yes 6.1.172:no:yes 6.1.193:no:yes 6.1.194:no:no \
+            6.6.137:yes:yes 6.6.138:no:yes 6.6.140:no:no 6.12.86:yes:yes 6.12.87:no:yes 6.12.88:no:no \
+            6.18.27:yes:yes 6.18.28:no:yes 6.18.29:no:no; do
+    IFS=: read -r v e x <<< "$pair"
+    vuln_of "stable $v" "$v" arch 0 "$e" "$x"
+done
+
+echo "Vendor evidence"
+for c in 22.04:5.15.0-180:5.15.0-181 24.04:6.8.0-123:6.8.0-124 26.04:7.0.0-21:7.0.0-22; do
+    IFS=: read -r rel before after <<< "$c"
+    vuln_of "Ubuntu $rel: $before-generic is below the tracker fix" "$before-generic" ubuntu "$rel" yes yes
+    vuln_of "Ubuntu $rel: $after-generic has both fixes"           "$after-generic"  ubuntu "$rel" no  no
+done
+vuln_of "another Ubuntu flavour is not read from the table" 7.0.0-56-aws ubuntu 26.04 yes yes
+vuln_of "a non-Ubuntu kernel with the same number"          7.0.0-56-generic debian 13 yes yes
+for c in 5.10.0-30:5.10.251-3:5.10.251-4:11 6.1.0-40:6.1.170-2:6.1.170-3:12 6.12.80:6.12.85-1:6.12.86-1:13; do
+    IFS=: read -r krel before after rel <<< "$c"
+    MOCK_DPKG_VER=$before vuln_of "Debian package $before is below the tracker fix" "$krel-amd64" debian "$rel" yes yes
+    MOCK_DPKG_VER=$after  vuln_of "Debian package $after has both fixes"           "$krel-amd64" debian "$rel" no  no
+done
+MOCK_DPKG_VER='6.1.170-3~deb11u1' vuln_of "Debian linux-6.1 rebuild for bullseye" 6.1.0-0.deb11.40-amd64 debian 11 no no
+MOCK_DPKG_VER=6.1.194-1 vuln_of "Debian package 6.1.194 has both" 6.1.0-45-amd64 debian 12 no no
+MOCK_DPKG_VER=6.1.194-1 vuln_of "an Ubuntu package version is not read"  6.1.0-45-generic ubuntu 23.04 yes yes
+MOCK_RPM_CHANGELOG="- xfrm: esp (CVE-2026-43284)" \
+    vuln_of "rpm changelog clears the named CVE only" 5.14.0-611.el9.x86_64 almalinux 9.6 no yes
+MOCK_RPM_CHANGELOG="- fixes CVE-2026-43284 CVE-2026-43500" \
+    vuln_of "rpm changelog names both" 6.12.0-124.el10.x86_64 almalinux 10.1 no no
+MOCK_RPM_CHANGELOG="- fixes CVE-2026-432840" \
+    vuln_of "a longer CVE number is no match" 6.12.0-124.el10.x86_64 almalinux 10.1 yes yes
+
+r=$(new_root 7.0.0-56-generic ubuntu 26.04); ship_esp "$r"; add_ko "$r" kernel/net/rxrpc/rxrpc.ko
+mkdir -p "$r/usr/share/doc/linux-modules-7.0.0-56-generic"
+printf 'linux (7.0.0-56.56)\n\n  * CVE-2026-43284\n  * CVE-2026-43500\n' |
+    gzip > "$r/usr/share/doc/linux-modules-7.0.0-56-generic/changelog.Debian.gz"
+check "Ubuntu changelog names both CVEs" "$r" 0 SAFE
 
 echo "Hardening"
 r=$(new_root 6.8.0-40-generic ubuntu 24.04)

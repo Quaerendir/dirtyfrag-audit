@@ -2,24 +2,28 @@
 # =============================================================================
 #  audit_dirtyfrag.sh — CVE-2026-43284 / CVE-2026-43500 "Dirty Frag" Audit
 #  Author  : Quaerendir
-#  Version : 1.1.0
-#  Date    : 2026-09-26
+#  Version : 1.2.0
+#  Date    : 2026-12-24
 #  License : MIT
 #  Repo    : https://github.com/Quaerendir/dirtyfrag-audit
 #
 #  CVE-2026-43284 "Dirty Frag" — xfrm-ESP Page-Cache Write (IPsec)
 #  ─────────────────────────────────────────────────────────────────
 #  CVSS  : 8.8 HIGH  |  CWE-787
-#  Intro : January 2017 (commit cac2661c53f3 — ESP in-place decryption)
+#  Intro : kernel 4.11 (commit cac2661c53f3 — ESP in-place decryption)
 #  Fix   : mainline commit f4c50a4034e6
-#  Scope : Linux kernel ≥ 4.14 (affects esp4 / esp6 modules)
+#  Scope : Linux kernel ≥ 4.11 (affects esp4 / esp6 modules)
+#  Fixed : 5.10.255, 5.15.206, 6.1.172, 6.6.138, 6.12.87, 6.18.28, 7.0.5, 7.1
 #
 #  CVE-2026-43500 "Dirty Frag" — RxRPC Page-Cache Write (AFS/RxRPC)
 #  ─────────────────────────────────────────────────────────────────
 #  CVSS  : 7.8 HIGH  |  CWE-787
-#  Intro : June 2023 (same in-place pattern added to rxrpc)
+#  Intro : kernel 5.3 (commit d0d5c0cd1e71 — same in-place pattern in rxrpc)
 #  Fix   : mainline commit aa54b1d27fe0
-#  Scope : Linux kernel ≥ 6.4 (affects rxrpc module)
+#  Scope : Linux kernel ≥ 5.3 (affects rxrpc module)
+#  Fixed : 6.1.194, 6.6.140, 6.12.88, 6.18.29, 7.0.6, 7.1 (5.10 and 5.15 have no upstream fix)
+#
+#  Ranges are those of the kernel CVE records (cveawg.mitre.org, read 2026-12-24).
 #
 #  Disclosed : 2026-05-07 by Hyunwoo Kim (@v4bel) — embargo broken early
 #  PoC       : public, working, root in one command
@@ -103,7 +107,7 @@ cat <<'BANNER'
   ╚═════╝ ╚═╝╚═╝  ╚═╝   ╚═╝      ╚═╝       ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝
 BANNER
 printf "${RESET}"
-printf "  ${BOLD}CVE-2026-43284 + CVE-2026-43500 \"Dirty Frag\" — Linux Kernel LPE Audit v1.1.0${RESET}\n"
+printf "  ${BOLD}CVE-2026-43284 + CVE-2026-43500 \"Dirty Frag\" — Linux Kernel LPE Audit v1.2.0${RESET}\n"
 printf "  ${DIM}Disclosed 2026-05-07 | CVE-2026-43284: CVSS 8.8 | CVE-2026-43500: CVSS 7.8${RESET}\n"
 printf "  ${DIM}Vectors: esp4/esp6 (IPsec) + rxrpc (AFS) | in-place decryption page-cache write${RESET}\n\n"
 
@@ -137,41 +141,134 @@ info "Arch       : $ARCH"
 info "Date       : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 
 # ─────────────────────────────────────────────────────────────────────────────
-#  §2  KERNEL VERSION — CVE-2026-43284 (ESP, since 4.14 / Jan 2017)
+#  Fix evidence
+# ─────────────────────────────────────────────────────────────────────────────
+# A distribution release such as 6.1.0-18-amd64 hides the stable level. Debian's
+# package version carries it (6.1.76-1); Ubuntu and Red Hat versions are not
+# upstream releases and are not read that way.
+UP_PATCH=$KVER_PATCH
+UP_VER="$KVER_MAJOR.$KVER_MINOR.$KVER_PATCH"
+if [[ "$DISTRO_ID" == debian && "$KVER_PATCH" == 0 ]] && command -v dpkg &>/dev/null; then
+    deb_ver=$(dpkg -l "linux-image-$KERNEL" 2>/dev/null | awk '/^ii/ {print $3; exit}' || true)
+    if [[ "$deb_ver" =~ ^$KVER_MAJOR\.$KVER_MINOR\.([0-9]+)(-|$) ]]; then
+        UP_PATCH=${BASH_REMATCH[1]}
+        UP_VER="$KVER_MAJOR.$KVER_MINOR.$UP_PATCH"
+    fi
+fi
+
+# _tracker_fixed: Debian and Ubuntu shipped both fixes before the upstream stable
+# releases, and their changelogs do not always name the CVE. These are the fixed
+# versions of the two security trackers (read 2026-12-24), the same for both CVEs.
+# Ubuntu: the -generic kernel of the release's own series only; other flavours
+# have their own numbering.
+_tracker_fixed() {
+    local ver abi=""
+    case "$DISTRO_ID" in
+        ubuntu)
+            case "$DISTRO_VERSION:$KERNEL" in
+                22.04:5.15.0-*-generic) abi=181 ;;
+                24.04:6.8.0-*-generic)  abi=124 ;;
+                26.04:7.0.0-*-generic)  abi=22 ;;
+                *) return 1 ;;
+            esac
+            [[ "$KERNEL" =~ -([0-9]+)-generic$ ]] && (( BASH_REMATCH[1] >= abi )) ;;
+        debian)
+            command -v dpkg &>/dev/null || return 1
+            ver=$(dpkg -l "linux-image-$KERNEL" 2>/dev/null | awk '/^ii/ {print $3; exit}' || true)
+            # the trailing ~ lets a rebuild such as 6.1.170-3~deb11u1 count
+            case "$ver" in
+                5.10.*) dpkg --compare-versions "$ver" ge '5.10.251-4~' ;;
+                6.1.*)  dpkg --compare-versions "$ver" ge '6.1.170-3~' ;;
+                6.12.*) dpkg --compare-versions "$ver" ge '6.12.86-1~' ;;
+                7.0.*)  dpkg --compare-versions "$ver" ge '7.0.4-1~' ;;
+                *) return 1 ;;
+            esac ;;
+        *) return 1 ;;
+    esac
+}
+
+# _upstream_state <introduced X.Y> <"series:first-fixed-patch ...">: predates | fixed | affected
+_upstream_state() {
+    local major=${1%.*} minor=${1#*.} f
+    if (( KVER_MAJOR < major || (KVER_MAJOR == major && KVER_MINOR < minor) )); then
+        echo predates; return
+    fi
+    if (( KVER_MAJOR > 7 || (KVER_MAJOR == 7 && KVER_MINOR >= 1) )); then
+        echo fixed; return
+    fi
+    for f in $2; do
+        if [[ "${f%:*}" == "$KVER_MAJOR.$KVER_MINOR" ]] && (( UP_PATCH >= ${f#*:} )); then
+            echo fixed; return
+        fi
+    done
+    echo affected
+}
+
+# _changelog_names <CVE>: the changelog of the running kernel package names the
+# CVE, so the vendor carries the fix whatever the version number says. The whole
+# input is counted (no grep -q), so pipefail cannot turn a match into a miss.
+_changelog_names() {
+    local d f n
+    for d in "linux-modules-$KERNEL" "linux-image-$KERNEL" "linux-image-unsigned-$KERNEL"; do
+        for f in "$ROOT/usr/share/doc/$d/changelog.Debian.gz" "$ROOT/usr/share/doc/$d/changelog.gz"; do
+            [[ -r "$f" ]] || continue
+            n=$(gzip -dc "$f" 2>/dev/null | grep -cw "$1" || true)
+            (( ${n:-0} > 0 )) && return 0
+        done
+    done
+    command -v rpm &>/dev/null || return 1
+    for d in "kernel-core-$KERNEL" "kernel-$KERNEL"; do
+        n=$(rpm -q --changelog "$d" 2>/dev/null | grep -cw "$1" || true)
+        (( ${n:-0} > 0 )) && return 0
+    done
+    return 1
+}
+
+# _kernel_check <CVE> <introduced> <fixed list> <what>: true when the kernel is vulnerable
+_kernel_check() {
+    case "$(_upstream_state "$2" "$3")" in
+        predates) ok "Kernel < $2 — $1 NOT present ($4 not introduced yet)"; return 1 ;;
+        fixed)    ok "Kernel $UP_VER carries the upstream fix for $1"; return 1 ;;
+    esac
+    if _tracker_fixed; then
+        ok "Kernel $KERNEL is at or above the fixed version of the $DISTRO_ID security tracker ($1)"
+        return 1
+    fi
+    if _changelog_names "$1"; then
+        ok "Kernel package changelog names $1 — fix present"
+        return 1
+    fi
+    fail "Kernel $KERNEL in vulnerable range for $1 ($4)"
+    add_issue "$1: kernel $KERNEL lacks upstream fix"
+    return 0
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  §2  KERNEL VERSION — CVE-2026-43284 (ESP, since 4.11)
 # ─────────────────────────────────────────────────────────────────────────────
 header "2 · Kernel Version — CVE-2026-43284 (IPsec ESP)"
 
-info "Kernel: ${KVER_MAJOR}.${KVER_MINOR}.${KVER_PATCH} | Introduced: 4.14 (Jan 2017)"
+info "Kernel: ${UP_VER} | Introduced: 4.11"
 info "Mainline fix: commit f4c50a4034e6"
 
-if (( KVER_MAJOR < 4 )) || ( (( KVER_MAJOR == 4 )) && (( KVER_MINOR < 14 )) ); then
-    ok "Kernel < 4.14 — CVE-2026-43284 NOT present (ESP in-place path absent)"
-elif (( KVER_MAJOR >= 7 )); then
-    ok "Kernel ≥ 7.0 — CVE-2026-43284 NOT present (upstream fix merged)"
-else
-    fail "Kernel $KERNEL in vulnerable range for CVE-2026-43284 (esp4/esp6)"
+if _kernel_check CVE-2026-43284 4.11 \
+    "5.10:255 5.15:206 6.1:172 6.6:138 6.12:87 6.18:28 7.0:5" "esp4/esp6"; then
     VULN_ESP=true
-    add_issue "CVE-2026-43284: kernel $KERNEL lacks upstream fix (f4c50a4034e6)"
 fi
 
 sep
 
 # ─────────────────────────────────────────────────────────────────────────────
-#  §3  KERNEL VERSION — CVE-2026-43500 (RxRPC, since 6.4 / June 2023)
+#  §3  KERNEL VERSION — CVE-2026-43500 (RxRPC, since 5.3)
 # ─────────────────────────────────────────────────────────────────────────────
 header "3 · Kernel Version — CVE-2026-43500 (RxRPC)"
 
-info "Kernel: ${KVER_MAJOR}.${KVER_MINOR}.${KVER_PATCH} | Introduced: 6.4 (June 2023)"
+info "Kernel: ${UP_VER} | Introduced: 5.3"
 info "Mainline fix: commit aa54b1d27fe0"
 
-if (( KVER_MAJOR < 6 )) || ( (( KVER_MAJOR == 6 )) && (( KVER_MINOR < 4 )) ); then
-    ok "Kernel < 6.4 — CVE-2026-43500 NOT present (rxrpc fast-path not introduced yet)"
-elif (( KVER_MAJOR >= 7 )); then
-    ok "Kernel ≥ 7.0 — CVE-2026-43500 NOT present (upstream fix merged)"
-else
-    fail "Kernel $KERNEL in vulnerable range for CVE-2026-43500 (rxrpc)"
+if _kernel_check CVE-2026-43500 5.3 \
+    "6.1:194 6.6:140 6.12:88 6.18:29 7.0:6" "rxrpc"; then
     VULN_RXRPC=true
-    add_issue "CVE-2026-43500: kernel $KERNEL lacks upstream fix (aa54b1d27fe0)"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -239,7 +336,7 @@ _deb_check() {
             warn "Check: https://ubuntu.com/security/CVE-2026-43284"
             ;;
         debian)
-            warn "Debian: fix only in sid (linux ≥ 7.0.4-1) — stable branches unpatched"
+            warn "Debian: compare the installed linux package with the tracker's fixed version"
             warn "Track: https://security-tracker.debian.org/tracker/CVE-2026-43284"
             ;;
         *)
@@ -290,7 +387,7 @@ done
 
 if [[ -n "$CONFIG_FILE" ]]; then
     if [[ "$CONFIG_FILE" == *.gz ]]; then
-        _read_cfg() { zcat "$CONFIG_FILE" 2>/dev/null | grep -m1 "$1" || echo "NOT_FOUND"; }
+        _read_cfg() { grep -m1 "$1" < <(zcat "$CONFIG_FILE" 2>/dev/null) || echo "NOT_FOUND"; }
     else
         _read_cfg() { grep -m1 "$1" "$CONFIG_FILE" 2>/dev/null || echo "NOT_FOUND"; }
     fi
@@ -304,7 +401,7 @@ fi
 
 # ── lsmod ──
 sep
-if lsmod 2>/dev/null | grep -q '^esp4 '; then
+if grep -q '^esp4 ' < <(lsmod 2>/dev/null); then
     ESP4_LOADED=true
     fail "esp4 module is LOADED (CVE-2026-43284 vector active)"
     add_issue "CVE-2026-43284: esp4 loaded and exploitable"
@@ -317,7 +414,7 @@ else
     ok "esp4 — not loaded"
 fi
 
-if lsmod 2>/dev/null | grep -q '^esp6 '; then
+if grep -q '^esp6 ' < <(lsmod 2>/dev/null); then
     ESP6_LOADED=true
     fail "esp6 module is LOADED (CVE-2026-43284 vector active)"
     add_issue "CVE-2026-43284: esp6 loaded and exploitable"
@@ -363,7 +460,7 @@ if [[ "$RXRPC_BUILTIN" == "true" ]]; then
 fi
 
 # ── lsmod ──
-if lsmod 2>/dev/null | grep -q '^rxrpc '; then
+if grep -q '^rxrpc ' < <(lsmod 2>/dev/null); then
     RXRPC_LOADED=true
     fail "rxrpc module is LOADED (CVE-2026-43500 vector active)"
     add_issue "CVE-2026-43500: rxrpc loaded and exploitable"
@@ -384,7 +481,7 @@ else
 fi
 
 # ── Check AFS/Kerberos use ──
-if lsmod 2>/dev/null | grep -qE '^(kafs|afs) '; then
+if grep -qE '^(kafs|afs) ' < <(lsmod 2>/dev/null); then
     warn "AFS/kAFS module loaded — rxrpc is likely in active use; blacklisting may break AFS"
     add_issue "kAFS in use — rxrpc blacklist will break AFS connections"
 fi
@@ -496,7 +593,7 @@ if command -v kcarectl &>/dev/null; then
     KC_VERSION=$(kcarectl --version 2>/dev/null || echo "unknown")
     info "KernelCare installed: $KC_VERSION"
     KC_PATCH_INFO=$(kcarectl --patch-info 2>/dev/null || echo "")
-    if echo "$KC_PATCH_INFO" | grep -qi 'CVE-2026-43284\|dirtyfrag'; then
+    if grep -qi 'CVE-2026-43284\|dirtyfrag' <<< "$KC_PATCH_INFO"; then
         ok "KernelCare: CVE-2026-43284 live patch APPLIED"
         add_mitigation "KernelCare live patch: CVE-2026-43284"
         MIT_ESP=true
@@ -504,7 +601,7 @@ if command -v kcarectl &>/dev/null; then
         warn "KernelCare installed but CVE-2026-43284 patch not detected"
         warn "Run: kcarectl --update"
     fi
-    if echo "$KC_PATCH_INFO" | grep -qi 'CVE-2026-43500'; then
+    if grep -qi 'CVE-2026-43500' <<< "$KC_PATCH_INFO"; then
         ok "KernelCare: CVE-2026-43500 live patch APPLIED"
         add_mitigation "KernelCare live patch: CVE-2026-43500"
         MIT_RXRPC=true
@@ -524,7 +621,7 @@ if command -v ip &>/dev/null; then
     info "Network interfaces: $IFACES"
 
     # Look for ipsec / xfrm interfaces
-    if ip link show 2>/dev/null | grep -qiE 'xfrm|ipsec|vti|gre'; then
+    if grep -qiE 'xfrm|ipsec|vti|gre' < <(ip link show 2>/dev/null); then
         warn "IPsec/XFRM/VTI interface detected — esp4/esp6 likely in active use"
         add_issue "IPsec tunnel detected — mitigation may disrupt network"
     fi
@@ -695,7 +792,7 @@ cat <<'REMED'
 
 REMED
 
-printf "  ${DIM}audit_dirtyfrag.sh v1.1.0 — github.com/Quaerendir/dirtyfrag-audit${RESET}\n\n"
+printf "  ${DIM}audit_dirtyfrag.sh v1.2.0 — github.com/Quaerendir/dirtyfrag-audit${RESET}\n\n"
 
 # ── Exit code ──
 if   ! "$VULN_ESP" && ! "$VULN_RXRPC"; then exit 0

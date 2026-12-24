@@ -1,3 +1,8 @@
 #!/bin/bash
-# Mock rpm: `rpm -q kernel` reports the running (mocked) kernel.
+# Mock rpm: `rpm -q kernel` reports the running (mocked) kernel, `rpm -q --changelog` prints
+# MOCK_RPM_CHANGELOG.
+if [[ " $* " == *" --changelog "* ]]; then
+    printf '%s\n' "${MOCK_RPM_CHANGELOG:-}"
+    exit 0
+fi
 echo "kernel-$(uname -r)"

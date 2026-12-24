@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.2.0] — 2026-12-24
+
+### Changed — verdicts (review before relying on exit codes)
+Earlier versions reported affected kernels as SAFE. **Run the audit again on hosts that got SAFE.**
+
+- CVE-2026-43500 was reported "NOT present" below 6.4. The kernel CVE record starts at 5.3, so 5.3-6.3
+  (including Debian 12, 6.1) was wrongly cleared.
+- CVE-2026-43284 was reported "NOT present" below 4.14; it starts at 4.11.
+- Every 7.x kernel was treated as fixed. 7.0 is fixed from 7.0.5 (43284) and 7.0.6 (43500).
+- The fixed stable releases are now recognised, so e.g. 6.12.88 is no longer reported vulnerable.
+- New evidence for a vendor fix: the Debian package version (`6.1.0-18-amd64` carries it), and a package
+  changelog that names the CVE (dpkg and rpm).
+- The fixed versions of the Debian and Ubuntu security trackers are read too (both shipped the fixes
+  before the upstream releases): Debian 5.10.251-4, 6.1.170-3, 6.12.86-1, 7.0.4-1; Ubuntu `-generic`
+  5.15.0-181 (22.04), 6.8.0-124 (24.04), 7.0.0-22 (26.04).
+
+### Fixed
+- `grep -q` after a pipe under `pipefail` (ShellCheck 0.12, SC2337): a loaded module could read as absent.
+
 ## [1.1.0] — 2026-09-26
 
 ### Changed — verdicts (review before relying on exit codes)

@@ -62,21 +62,16 @@ AF_RXRPC socket (Andrew File System / RxRPC protocol)
 
 ## Affected Kernels
 
-### CVE-2026-43284 (esp4/esp6)
+Ranges of the kernel CVE records (read 2026-12-24).
 
-| Kernel range | Status |
-|---|---|
-| < 4.14 | ✅ Not affected |
-| **4.14 – latest unpatched** | ❌ **Vulnerable** |
-| mainline with `f4c50a4034e6` | ✅ Patched |
+| CVE | Affected from | First fixed releases |
+|---|---|---|
+| CVE-2026-43284 (esp4/esp6) | 4.11 | 5.10.255, 5.15.206, 6.1.172, 6.6.138, 6.12.87, 6.18.28, 7.0.5, 7.1 |
+| CVE-2026-43500 (rxrpc) | 5.3 | 6.1.194, 6.6.140, 6.12.88, 6.18.29, 7.0.6, 7.1 |
 
-### CVE-2026-43500 (rxrpc)
-
-| Kernel range | Status |
-|---|---|
-| < 6.4 | ✅ Not affected (pattern not introduced yet) |
-| **6.4 – latest unpatched** | ❌ **Vulnerable** |
-| mainline with `aa54b1d27fe0` | ✅ Patched |
+A vendor kernel can carry a fix without changing its upstream version. The script also accepts the Debian
+package version, the fixed versions of the Debian and Ubuntu security trackers, and a package changelog that
+names the CVE. Ubuntu flavours other than `-generic` are judged by version and changelog only.
 
 ### Distribution Patch Status
 
@@ -86,7 +81,7 @@ AF_RXRPC socket (Andrew File System / RxRPC protocol)
 | AlmaLinux / RHEL 9 | ❌ Affected | ⚠ Only if `kernel-modules-partner` (Devel repo) installed | via `dnf upgrade` |
 | AlmaLinux / RHEL 10 | ❌ Affected | ❌ Affected | via `dnf upgrade` |
 | Ubuntu 20.04–24.04 | ❌ Affected | ⚠ Kernel dependent | via `apt dist-upgrade` |
-| Debian stable | ❌ Affected | ⚠ Kernel dependent | Fix only in sid (`linux ≥ 7.0.4-1`) |
+| Debian | ❌ Affected | ⚠ Kernel dependent | compare the `linux` package with the security tracker |
 | SUSE / openSUSE | ❌ Affected | ❌ Affected | via `zypper update kernel-default` |
 | Arch Linux | ❌ Affected | ❌ Affected | via `pacman -Syu linux` |
 
@@ -121,7 +116,7 @@ curl -fsSL https://raw.githubusercontent.com/Quaerendir/dirtyfrag-audit/main/aud
 
 | Check | CVE |
 |---|---|
-| Kernel version range (4.14+ for ESP, 6.4+ for rxrpc) | Both |
+| Kernel version range (4.11+ for ESP, 5.3+ for rxrpc) and the fixed releases | Both |
 | Distro-specific patched kernel versions | Both |
 | `esp4` / `esp6` module loaded (lsmod) | CVE-2026-43284 |
 | `rxrpc` module loaded (lsmod) | CVE-2026-43500 |

@@ -1,4 +1,6 @@
 #!/bin/bash
-# Mock dpkg: `dpkg -l linux-image-X` reports X as installed.
-[[ "${1:-}" == "-l" ]] && printf 'ii  %s  1.0-test  amd64  Linux kernel image\n' "${2:-}"
+# Mock dpkg: `dpkg -l linux-image-X` reports X as installed, version MOCK_DPKG_VER.
+# --compare-versions goes to the real dpkg.
+[[ "${1:-}" == "--compare-versions" ]] && exec /usr/bin/dpkg "$@"
+[[ "${1:-}" == "-l" ]] && printf 'ii  %s  %s  amd64  Linux kernel image\n' "${2:-}" "${MOCK_DPKG_VER:-1.0-test}"
 exit 0
